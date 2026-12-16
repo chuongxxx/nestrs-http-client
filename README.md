@@ -21,3 +21,11 @@ parameters, cancellation, per-request headers and interceptor context.
 
 Orders Demo resolves its named Outbox client through Nest Core and lets the
 Outbox relay schedule redelivery.
+
+### No-options static import
+
+Use `#[Module(imports = [HttpModule], providers = [AppService])]` to inject the
+default `Arc<HttpService>` into `AppService`'s constructor. `HttpModule` and
+`HttpService` are aliases of `HttpClientModule` and `HttpClient`. Use an
+absolute request URL unless you configure a base URL with
+`HttpClientModule::register(...)` or `register_async(...)`.

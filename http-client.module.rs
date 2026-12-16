@@ -4,7 +4,9 @@ use nest_core::{
         instance_wrapper::{DependencySpec, InjectionToken, Instance, NativeConstructor, Provider},
         module::ProviderRegistration,
     },
-    interfaces::module_definition_interface::{ModuleDefinition, ModuleMetadata, NativeProvider},
+    interfaces::module_definition_interface::{
+        ModuleDefinition, ModuleMetadata, NativeModule, NativeProvider,
+    },
 };
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -34,6 +36,23 @@ struct HttpClientRootModule;
 
 #[derive(Default)]
 pub struct HttpClientModule;
+
+impl NativeModule for HttpClientModule {
+    fn definition() -> ModuleDefinition {
+        let mut module = ModuleMetadata::new::<Self>("HttpClientModule");
+        let token = get_http_client_token(None);
+        let constructor = NativeConstructor::sync(Vec::new(), |_| {
+            let client =
+                HttpClient::new(HttpClientOptions::default()).map_err(|error| error.to_string())?;
+            Ok(Arc::new(client) as Instance)
+        });
+        module
+            .providers
+            .push(provider(token.clone(), "HttpClient", constructor));
+        module.exports.push(token);
+        ModuleDefinition::static_module(module)
+    }
+}
 
 impl HttpClientModule {
     pub fn for_root(options: HttpClientModuleOptions) -> ModuleDefinition {

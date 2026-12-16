@@ -36,3 +36,8 @@ pub use retry::{
     HttpBackoff, HttpBackoffOptions, HttpRetryOptions, Jitter, RetryContext, RetryPredicate,
 };
 pub use tokio_util::sync::CancellationToken;
+
+/// NestJS Axios-compatible name for the injected default HTTP client.
+pub use HttpClient as HttpService;
+/// NestJS Axios-compatible name for the HTTP client module.
+pub use HttpClientModule as HttpModule;
