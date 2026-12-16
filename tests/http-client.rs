@@ -1,14 +1,16 @@
 use nest_core::{
-    NestFactory, NestFactoryOptions,
+    Injectable, Module, NestFactory, NestFactoryOptions,
     injector::instance_wrapper::{DependencySpec, InjectionToken},
-    interfaces::module_definition_interface::{ModuleDefinition, ModuleMetadata, NativeProvider},
+    interfaces::module_definition_interface::{
+        ModuleDefinition, ModuleMetadata, NativeModule, NativeProvider,
+    },
 };
 use nest_http_client::{
     CancellationToken, HttpBackoffOptions, HttpBody, HttpClient, HttpClientAsyncOptions,
     HttpClientError, HttpClientInterceptor, HttpClientModule, HttpClientModuleOptions,
-    HttpClientOptions, HttpClientRegisterOptions, HttpRequestOptions, HttpResponseData,
-    HttpResponseType, HttpRetryOptions, HttpSharedOptions, Jitter, Method, RedirectMode,
-    get_http_client_token,
+    HttpClientOptions, HttpClientRegisterOptions, HttpModule, HttpRequestOptions, HttpResponseData,
+    HttpResponseType, HttpRetryOptions, HttpService, HttpSharedOptions, Jitter, Method,
+    RedirectMode, get_http_client_token,
     header::{HeaderName, HeaderValue},
 };
 use serde_json::json;
@@ -548,4 +550,48 @@ async fn rejects_invalid_json_and_does_not_retry_interceptor_errors() {
         Err(HttpClientError::Timeout(_))
     ));
     assert_eq!(failures.load(Ordering::SeqCst), 1);
+}
+
+struct StaticImportConsumer(Arc<HttpService>);
+
+#[Injectable]
+impl StaticImportConsumer {
+    fn new(http: Arc<HttpService>) -> Self {
+        Self(http)
+    }
+}
+
+#[Module(imports = [HttpModule], providers = [StaticImportConsumer])]
+#[derive(Default)]
+struct StaticImportApp;
+
+#[tokio::test]
+async fn static_http_module_injects_the_default_client_and_makes_a_request() {
+    let server = Fixture::start(|_| {
+        Some(Reply::new("200 OK", r#"{"healthy":true}"#).header("content-type", "application/json"))
+    })
+    .await;
+    let app = NestFactory::createApplicationContext(
+        &StaticImportApp::definition(),
+        NestFactoryOptions::default(),
+    )
+    .await
+    .unwrap();
+    let consumer = app
+        .get(&InjectionToken::of::<StaticImportConsumer>(), None)
+        .unwrap()
+        .one()
+        .unwrap()
+        .downcast::<StaticImportConsumer>()
+        .unwrap();
+    let result = consumer
+        .0
+        .get(&format!("{}/health", server.origin), Default::default())
+        .await
+        .unwrap();
+    assert_eq!(result.status.as_u16(), 200);
+    assert!(
+        matches!(result.data, HttpResponseData::Json(value) if value == json!({"healthy": true}))
+    );
+    app.close(None).await.unwrap();
 }
